@@ -74,10 +74,10 @@ export function pageIs(text: string, labels: string[]): boolean {
   return labels.includes(low);
 }
 
-/** Whether a text is a snap tile's words: equal to a label, or starting with one. */
-export function pageIsSnap(text: string, labels: string[]): boolean {
+/** Whether a text is a snap tile's words: equal to a label, or starting with a leading label. */
+export function pageIsSnap(text: string, whole: string[], lead: string[]): boolean {
   const low = text.trim().toLowerCase();
-  return labels.some((label) => low === label || low.startsWith(`${label} `));
+  return whole.includes(low) || lead.some((label) => low === label || low.startsWith(`${label} `));
 }
 
 /** A pause a person would make, in ms between `min` and `max`. */
@@ -203,10 +203,13 @@ export async function pageOpen(
   const found = pageRailItems(doc, t).find(([, chat]) => chat.id === a.id);
   if (found === undefined) return "not-found";
   const name = a.name === "" ? found[1].name : a.name;
+  const wanted = name.trim().toLowerCase();
   (found[0] as HTMLElement).click();
+  // The page re-renders after the click returns: look only after a tick, and only for the exact name,
+  // so the header of a chat that was open before ("Ada's birthday", "Adam") is never taken for it.
   for (let i = 0; i < a.tries; i++) {
-    if (pageTitle(doc, t).toLowerCase().includes(name.toLowerCase())) return "ok";
     await new Promise((done) => win.setTimeout(done, 200));
+    if (pageTitle(doc, t).trim().toLowerCase() === wanted) return "ok";
   }
   return "timeout";
 }
@@ -243,7 +246,7 @@ export function pageMessage(
   }
   const lines = pageTexts(copy);
   const media = pageMedia(row, t);
-  if (lines.length > 0 && lines.every((x) => pageIsSnap(x, t.labels.snap))) {
+  if (lines.length > 0 && lines.every((x) => pageIsSnap(x, t.labels.snap, t.labels.snapLead))) {
     media.push({ kind: "snap", src: "" });
     lines.length = 0;
   }

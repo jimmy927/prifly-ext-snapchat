@@ -150,3 +150,59 @@ test("send: a login page answers signed out and types nothing", async () => {
     kind: "signed-out",
   });
 });
+
+test("send: a rail entry named 'Ada' whose click changes nothing never types into 'Ada Lovelace'", async () => {
+  const window = pageEnv(html("signed-in"));
+  const heading = window.document.querySelector("main h2");
+  if (heading !== null) heading.textContent = "Ada Lovelace";
+  const code = sendCode("name:Ada", "Ada", "hello").replace(/"openTries":\d+/g, '"openTries":2');
+  window.document
+    .querySelector("nav ul")?
+    .insertAdjacentHTML(
+      "beforeend",
+      "<li role=listitem tabindex=0><span>Ada</span><span>hi</span></li>",
+    );
+  const result = parseSend(await runCode(code, window));
+  expect(result).toMatchObject({
+    kind: "data",
+    value: { filled: false, sent: false, reason: "timeout" },
+  });
+  expect((window.document.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe(
+    "",
+  );
+});
+
+test("send: a header that changed to a longer name is wrong-chat, nothing typed", async () => {
+  const window = pageEnv(html("signed-in"));
+  // The click lands on a chat whose header only contains the recipient's name.
+  window.document.querySelectorAll("nav li").forEach((li) => {
+    li.addEventListener("click", () => {
+      const title = window.document.querySelector("main h2");
+      if (title !== null) title.textContent = "Ada Lovelace's birthday";
+    });
+  });
+  const code = sendCode(ADA, "Ada Lovelace", "hello").replace(/"openTries":\d+/g, '"openTries":2');
+  const result = parseSend(await runCode(code, window));
+  expect(result).toMatchObject({ kind: "data", value: { filled: false, sent: false } });
+  expect((window.document.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe(
+    "",
+  );
+});
+
+test("thread: text that merely starts with 'snap' stays text, a tile stays a snap", async () => {
+  const window = pageEnv(html("signed-in"));
+  wireRail(window);
+  window.document
+    .querySelector('[role="log"]')
+    ?.insertAdjacentHTML(
+      "beforeend",
+      '<div data-testid="message"><span>snap me later</span></div>',
+    );
+  const code = threadCode({ id: ADA, name: "Ada Lovelace", skip: 0, max: 30 }, { min: 0, max: 0 });
+  const page = parseThread(await runCode(code, window));
+  if (page.kind !== "data") throw new Error("not data");
+  const last = page.value.messages.at(-1);
+  expect(last?.text).toBe("snap me later");
+  expect(last?.media).toEqual([]);
+  expect(page.value.messages.filter((m) => m.media.some((x) => x.kind === "snap"))).toHaveLength(1);
+});

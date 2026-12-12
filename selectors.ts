@@ -17,8 +17,10 @@ export const LABELS = {
   unread: ["unread", "new snap", "new chat", "new message", "oläst", "ny snap", "nytt meddelande"],
   /** Whole: the heading above the reader's own messages. */
   mine: ["me", "you", "jag", "du"],
-  /** Whole or leading words of a row: a snap tile, which cannot be read as text. */
-  snap: ["tap to view", "tap to load", "tap to open", "snap", "tryck för att visa"],
+  /** Whole: a row that is a snap tile, which cannot be read as text. */
+  snap: ["snap", "new snap", "snap received", "snap opened"],
+  /** Leading words of a row: a snap tile that may carry more after them ("Tap to view 5s"). */
+  snapLead: ["tap to view", "tap to load", "tap to open", "tryck för att visa"],
   /** Whole: the send button's accessible name. */
   send: ["send", "skicka"],
   /** Contains: words on a page that wants the reader to sign in. */

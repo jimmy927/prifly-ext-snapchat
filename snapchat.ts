@@ -127,6 +127,7 @@ export class Snapchat {
       throw new Error(REASONS[reason] ?? `Snapchat's page said: ${reason}.`);
     }
     this.access = "signed-in";
+    this.refreshStatus();
     return page.value;
   }
 
@@ -189,11 +190,16 @@ export class Snapchat {
     await this.save();
     this.pacer.recordRead(this.now());
     const code = sendCode(chat.id, chat.name, text);
+    let reachedPage = false;
     const outcome = await this.helper.sequence(async (calls) => {
       const tab = await calls.ensureTab({ active: true });
-      return tab.ok ? await calls.run(code, { retry: "never", timeoutMs: SEND_TIMEOUT_MS }) : tab;
+      if (!tab.ok) return tab;
+      reachedPage = true;
+      return await calls.run(code, { retry: "never", timeoutMs: SEND_TIMEOUT_MS });
     });
-    if (!outcome.ok) return await this.lost(outcome, key);
+    // No code ran when the tab itself could not be had: nothing can have been typed.
+    if (!outcome.ok)
+      return await this.lost(reachedPage ? outcome : { ...outcome, kind: "offline" }, key);
     const page = parseSend(outcome.value);
     if (page.kind === "signed-out") {
       this.access = "signed-out";

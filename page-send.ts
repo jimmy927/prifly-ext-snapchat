@@ -131,8 +131,8 @@ export async function pageSend(
   if (state !== "signed-in") return fail(state, "no-chat-list");
   const opened = await pageOpen(doc, win, t, { id: a.id, name: a.name, tries: a.openTries });
   if (opened !== "ok") return fail(state, opened);
-  // Never type into another conversation: the header must name the recipient right now.
-  if (!pageTitle(doc, t).toLowerCase().includes(a.name.toLowerCase())) {
+  // Never type into another conversation: the header must be the recipient's name right now.
+  if (pageTitle(doc, t).trim().toLowerCase() !== a.name.trim().toLowerCase()) {
     return fail(state, "wrong-chat");
   }
   const box = pageComposer(doc, t);
