@@ -156,12 +156,11 @@ test("send: a rail entry named 'Ada' whose click changes nothing never types int
   const heading = window.document.querySelector("main h2");
   if (heading !== null) heading.textContent = "Ada Lovelace";
   const code = sendCode("name:Ada", "Ada", "hello").replace(/"openTries":\d+/g, '"openTries":2');
-  window.document
-    .querySelector("nav ul")?
-    .insertAdjacentHTML(
-      "beforeend",
-      "<li role=listitem tabindex=0><span>Ada</span><span>hi</span></li>",
-    );
+  const list = window.document.querySelector("nav ul");
+  list?.insertAdjacentHTML(
+    "beforeend",
+    "<li role=listitem tabindex=0><span>Ada</span><span>hi</span></li>",
+  );
   const result = parseSend(await runCode(code, window));
   expect(result).toMatchObject({
     kind: "data",
