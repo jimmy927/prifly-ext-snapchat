@@ -1,0 +1,19 @@
+{
+  "name": "prifly-ext-snapchat",
+  "private": true,
+  "license": "FSL-1.1-ALv2",
+  "type": "module",
+  "description": "A prifly extension: your own Snapchat chats in prifly, read and written in your own signed-in browser tab through the prifly Helper.",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "biome check ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.14",
+    "@prifly/extension-api": "git+ssh://git@github.com/jimmy927/prifly-extension-api.git#v0.7.0",
+    "@types/bun": "^1.1.14",
+    "happy-dom": "^18.0.1",
+    "typescript": "^7.0.2"
+  }
+}

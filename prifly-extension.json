@@ -1,0 +1,16 @@
+{
+  "id": "snapchat",
+  "name": "Snapchat",
+  "description": "Your own Snapchat chats for any session: list your chats, read a conversation, see what is new, and send a message to one person or group after you confirm it on a card. Through the prifly Helper in your own signed-in browser tab on web.snapchat.com, never through a Snap API.",
+  "version": "0.1.0",
+  "main": "index.ts",
+  "prompt": "prompt.md",
+  "helper": {
+    "sites": [
+      "https://web.snapchat.com/*",
+      "https://www.snapchat.com/web*",
+      "https://accounts.snapchat.com/*"
+    ],
+    "why": "Reads your chat list and conversations in your own signed-in Snapchat tab, and types and sends a message there only after you confirm it on a card. The accounts.snapchat.com and www.snapchat.com/web addresses are listed only so a signed-out page, or the web client's own redirect, can be recognised."
+  }
+}

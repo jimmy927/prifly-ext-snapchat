@@ -1,0 +1,152 @@
+/**
+ * The page functions against INVENTED html (test/fixtures/html): they show the code does what it
+ * says on a page shaped like selectors.ts guesses, not that Snapchat looks like that.
+ */
+
+import { expect, test } from "bun:test";
+import { chatsCode, sendCode, threadCode } from "../page";
+import { parseChats, parseSend, parseThread } from "../results";
+import { ADA } from "./fixtures";
+import { html, pageEnv, runCode } from "./page-env";
+
+/** Makes a click on a rail entry open its conversation, as the web client would. */
+function wireRail(window: ReturnType<typeof pageEnv>): void {
+  const names = ["Ada Lovelace", "Weekend crew", "Grace"];
+  window.document.querySelectorAll("nav li").forEach((li, index) => {
+    li.addEventListener("click", () => {
+      const title = window.document.querySelector("main h2");
+      if (title !== null) title.textContent = names[index] ?? "";
+    });
+  });
+}
+
+/** Enter in the box sends: a new message of the reader's own appears, and the box empties. */
+function wireComposer(window: ReturnType<typeof pageEnv>): void {
+  const box = window.document.querySelector("textarea") as unknown as HTMLTextAreaElement;
+  box.addEventListener("keydown", (event) => {
+    if ((event as KeyboardEvent).key !== "Enter") return;
+    const log = window.document.querySelector('[role="log"]');
+    const row = window.document.createElement("div");
+    row.setAttribute("data-testid", "message");
+    row.innerHTML = `<h4>Me</h4><span></span>`;
+    row.querySelector("span")?.append(box.value);
+    log?.append(row);
+    box.value = "";
+  });
+}
+
+test("chats: the rail's entries, with ids from attributes and a name id as the last resort", async () => {
+  const window = pageEnv(html("signed-in"));
+  const page = parseChats(await runCode(chatsCode(50), window));
+  if (page.kind !== "data") throw new Error(`not data: ${page.kind}`);
+  expect(page.value.map((c) => c.id)).toEqual([
+    ADA,
+    "22222222-2222-4222-8222-222222222222",
+    "name:Grace",
+  ]);
+  const [ada, crew, grace] = page.value;
+  expect(ada).toMatchObject({ name: "Ada Lovelace", unread: true, isGroup: false, at: "2h" });
+  expect(crew).toMatchObject({
+    name: "Weekend crew",
+    unread: false,
+    isGroup: true,
+    snippet: "see you at 6",
+  });
+  expect(grace?.unread).toBe(false);
+});
+
+test("a login page is signed out, from its form and from its host", async () => {
+  const form = pageEnv(html("signed-out"));
+  expect(parseChats(await runCode(chatsCode(5), form)).kind).toBe("signed-out");
+  const host = pageEnv("<p>nothing</p>", "https://accounts.snapchat.com/v2/login");
+  expect(parseChats(await runCode(chatsCode(5), host)).kind).toBe("signed-out");
+});
+
+test("a page with neither a chat list nor a login is unknown after the polls", async () => {
+  const window = pageEnv("<p>loading</p>");
+  const code = chatsCode(5).replace(/"stateTries":\d+/g, '"stateTries":2');
+  expect(parseChats(await runCode(code, window)).kind).toBe("unknown");
+});
+
+test("thread: opens the chat, reads who said what, marks snaps and pictures", async () => {
+  const window = pageEnv(html("signed-in"));
+  wireRail(window);
+  const request = { id: ADA, name: "Ada Lovelace", skip: 0, max: 30 };
+  const code = threadCode(request, { min: 0, max: 0 });
+  const page = parseThread(await runCode(code, window));
+  if (page.kind !== "data") throw new Error(`not data: ${page.kind}`);
+  expect(page.value.name).toBe("Ada Lovelace");
+  const messages = page.value.messages;
+  expect(messages.map((m) => [m.from, m.mine, m.text])).toEqual([
+    ["Ada Lovelace", false, "are you coming?"],
+    ["You", true, "yes, on my way"],
+    ["Ada Lovelace", false, ""],
+    ["Ada Lovelace", false, ""],
+  ]);
+  expect(messages[0]).toMatchObject({ day: "Today", at: "14:01" });
+  expect(messages[2]?.media.map((m) => m.kind)).toEqual(["snap"]);
+  expect(messages[3]?.media.map((m) => m.kind)).toEqual(["picture"]);
+});
+
+test("thread: skip and max take a page back from the newest", async () => {
+  const window = pageEnv(html("signed-in"));
+  wireRail(window);
+  const request = { id: ADA, name: "Ada Lovelace", skip: 1, max: 2 };
+  const page = parseThread(await runCode(threadCode(request, { min: 0, max: 0 }), window));
+  if (page.kind !== "data") throw new Error(`not data: ${page.kind}`);
+  expect(page.value.messages.map((m) => m.text)).toEqual(["yes, on my way", ""]);
+  expect(page.value.hasMore).toBe(true);
+});
+
+test("thread: an id the rail does not hold is not-found, nothing is clicked", async () => {
+  const window = pageEnv(html("signed-in"));
+  const request = { id: "33333333-3333-4333-8333-333333333333", name: "", skip: 0, max: 5 };
+  const page = parseThread(await runCode(threadCode(request, { min: 0, max: 0 }), window));
+  expect(page).toEqual({ kind: "failed", reason: "not-found" });
+});
+
+test("send: fills the box, presses Enter, and sees its own bubble", async () => {
+  const window = pageEnv(html("signed-in"));
+  wireRail(window);
+  wireComposer(window);
+  const result = parseSend(await runCode(sendCode(ADA, "Ada Lovelace", "on my way!"), window));
+  expect(result).toEqual({
+    kind: "data",
+    value: { filled: true, sent: true, verified: true, reason: "" },
+  });
+});
+
+test("send: a conversation whose header does not name the recipient gets nothing typed", async () => {
+  const window = pageEnv(html("signed-in"));
+  window.document.querySelectorAll("nav li").forEach((li) => {
+    li.addEventListener("click", () => {
+      const title = window.document.querySelector("main h2");
+      if (title !== null) title.textContent = "Someone else";
+    });
+  });
+  const code = sendCode(ADA, "Ada Lovelace", "hello").replace(/"openTries":\d+/g, '"openTries":2');
+  const result = parseSend(await runCode(code, window));
+  expect(result).toEqual({
+    kind: "data",
+    value: { filled: false, sent: false, verified: false, reason: "timeout" },
+  });
+  expect((window.document.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe(
+    "",
+  );
+});
+
+test("send: a box that already holds the reader's own words is left alone", async () => {
+  const window = pageEnv(html("signed-in"));
+  wireRail(window);
+  (window.document.querySelector("textarea") as unknown as HTMLTextAreaElement).value =
+    "half a thought";
+  const result = parseSend(await runCode(sendCode(ADA, "Ada Lovelace", "hello"), window));
+  expect(result).toMatchObject({ kind: "data", value: { filled: false, reason: "box-not-empty" } });
+});
+
+test("send: a login page answers signed out and types nothing", async () => {
+  const window = pageEnv(html("signed-out"));
+  expect(parseSend(await runCode(sendCode(ADA, "Ada", "hi"), window))).toEqual({
+    kind: "signed-out",
+  });
+});
