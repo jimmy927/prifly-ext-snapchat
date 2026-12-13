@@ -19,7 +19,7 @@ test("snapchat_chats lists people and groups with ids and unread markers, in one
   expect(h.helper.runs()).toHaveLength(1);
   expect(h.helper.runs("chats")[0]?.options["retry"]).toBe("safe");
   expect(h.helper.tabs()).toHaveLength(1);
-  expect(h.helper.tabs()[0]?.url).toBe("https://web.snapchat.com/");
+  expect(h.helper.tabs()[0]?.url).toBe("https://www.snapchat.com/web/");
   expect(h.api.statuses.at(-1)).toMatch(
     /^Connected through Chrome 154 · 3 chats · 1 unread · checked \d\d:\d\d$/,
   );

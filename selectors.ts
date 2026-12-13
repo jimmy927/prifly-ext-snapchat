@@ -9,7 +9,11 @@
  * how to check it live and what to change when it is wrong.
  */
 
-export const BASE_URL = "https://web.snapchat.com/";
+/**
+ * VERIFIED 2026-12-12: web.snapchat.com redirects to www.snapchat.com/web/, so the Helper's tab is
+ * found by this prefix; asking for web.snapchat.com opened a new tab on every call.
+ */
+export const BASE_URL = "https://www.snapchat.com/web/";
 
 /** The words the page shows, lower-cased, English then Swedish. Matched whole unless said "contains". */
 export const LABELS = {
@@ -23,6 +27,12 @@ export const LABELS = {
   snapLead: ["tap to view", "tap to load", "tap to open", "tryck för att visa"],
   /** Whole: the send button's accessible name. */
   send: ["send", "skicka"],
+  /**
+   * Contains: Snapchat's overlay when the account is open in another tab (VERIFIED 2026-12-12:
+   * "Oops! Too many tabs… Snapchat can only be open in one tab at a time. Click anywhere to get back
+   * to chatting or calling in this one!"). A click on it takes the session back to this tab.
+   */
+  oneTab: ["only be open in one tab", "too many tabs"],
   /** Contains: words on a page that wants the reader to sign in. */
   signIn: ["log in", "sign in", "logga in", "scan the qr code", "use your phone"],
 };
@@ -37,10 +47,23 @@ export const SELECTORS = {
   /** Path fragments of a login page. */
   loginPaths: ["/login", "/accounts/"],
   /** The region of the open conversation (header, messages, composer); the rail lies outside it. */
-  pane: 'main, [role="main"], [data-testid*="conversation-view"]',
-  /** One conversation in the left rail, outside the pane. */
+  // VERIFIED 2026-12-12: the app's root is `main#root`, which holds the rail too, so it is excluded.
+  // VERIFIED 2026-12-12: the open conversation (header, `ul#cv-<uuid>` of messages, composer) is
+  // `div#comma1`, a sibling of the rail.
+  pane: '#comma1, main:not(#root), [role="main"]:not(#root), [data-testid*="conversation-view"]',
+  /**
+   * One conversation in the left rail, outside the pane. VERIFIED 2026-12-12: the rail is
+   * `nav [role=list][aria-label="Friends Feed"]`, each entry a `[role=listitem]` holding a
+   * `[role=button]`, its name in `span[id="title-<uuid>"]` and its state in `span[id="status-<uuid>"]`.
+   */
   railItem:
     '[role="listitem"], [role="option"], [role="row"], [data-testid*="conversation"], li[tabindex]',
+  /** The name of a rail entry, whose id carries the conversation's UUID (VERIFIED 2026-12-12). */
+  railTitle: '[id^="title-"]',
+  /** The "too many tabs" overlay, a button over the whole app (VERIFIED 2026-12-12). */
+  oneTabOverlay: '#root > [role="button"]',
+  /** What a click on a rail entry must hit for the page to open it (VERIFIED 2026-12-12). */
+  railButton: '[role="button"]',
   /** Attributes of a rail entry that may hold the conversation's id, tried in this order. */
   idAttrs: ["data-conversation-id", "data-id", "data-testid", "id"],
   /** A conversation id inside an attribute or a link: a UUID, as a regular expression source. */
@@ -48,9 +71,11 @@ export const SELECTORS = {
   /** The pictures of a rail entry: two or more means a group. */
   avatar: 'img, [role="img"], canvas',
   /** The conversation's name in the header of the open pane. */
-  paneTitle: 'h1, h2, [role="heading"], [data-testid*="title"]',
+  // VERIFIED 2026-12-12: the header's name sits in a downshift toggle (`#downshift-N-toggle-button`).
+  paneTitle: '[id$="-toggle-button"], h1, h2, [role="heading"], [data-testid*="title"]',
   /** One message (a bubble) in the open conversation. */
-  messageRow: '[data-testid*="message"], [role="listitem"], [role="row"], li',
+  // VERIFIED 2026-12-12: each message is a direct `li` of `ul#cv-<uuid>` (a nested `ul` holds extras).
+  messageRow: 'ul[id^="cv-"] > li, [data-testid*="message"], [role="row"]',
   /** The part of a message that holds the text. */
   messageText: '[dir="auto"], p, span',
   /** A sender's name above a run of messages, and a heading inside a row. */
@@ -58,7 +83,8 @@ export const SELECTORS = {
   /** A message's time. */
   time: 'time[datetime], [data-testid*="timestamp"], [data-testid*="time"]',
   /** A date separator between messages. */
-  dateBreak: '[role="separator"], [data-testid*="date"]',
+  // VERIFIED 2026-12-12: a day heading ("December 12") is a direct `span` of `ul#cv-<uuid>`.
+  dateBreak: 'ul[id^="cv-"] > span, [role="separator"], [data-testid*="date"]',
   /** The scrolling element that holds the messages. */
   scroller: '[role="log"], [role="grid"], [data-testid*="message-list"], [style*="overflow"]',
   /** The message composer: a contenteditable box, or a textarea. */

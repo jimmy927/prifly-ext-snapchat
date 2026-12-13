@@ -13,7 +13,7 @@ export function html(name: string): string {
   return readFileSync(join(FIXTURES, "html", `${name}.html`), "utf8");
 }
 
-export function pageEnv(body: string, url = "https://web.snapchat.com/"): Window {
+export function pageEnv(body: string, url = "https://www.snapchat.com/web/"): Window {
   const window = new Window({ url });
   window.document.documentElement.setAttribute("lang", "en");
   window.document.body.innerHTML = body;

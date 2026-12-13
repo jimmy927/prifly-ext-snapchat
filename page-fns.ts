@@ -89,7 +89,7 @@ export function pageSleep(win: Window, min: number, max: number): Promise<void> 
 /** The conversation id of a rail entry: a UUID in one of its attributes or its link, else its name. */
 export function pageIdOf(item: Element, t: Table, name: string): string {
   const pattern = new RegExp(t.idPattern);
-  const holders = [item, ...Array.from(item.querySelectorAll("a[href]"))];
+  const holders = [item, ...Array.from(item.querySelectorAll("a[href], [id]"))];
   for (const holder of holders) {
     for (const attr of [...t.idAttrs, "href"]) {
       const found = pattern.exec(holder.getAttribute(attr) ?? "");
@@ -111,11 +111,22 @@ export function pageUnread(item: Element, t: Table): boolean {
 
 /** One rail entry as a chat; null for an entry with no name. */
 export function pageChatOf(item: Element, t: Table): PageChat | null {
-  const parts = pageTexts(item).filter((x) => x !== "·" && !pageHas(x, t.labels.unread));
+  // Where the page names its entries (`railTitle`), an entry without one (the row of friends'
+  // avatars above the chats) is not a conversation.
+  const titled = item.querySelector(t.railTitle);
+  if (titled === null && item.ownerDocument.querySelector(t.railTitle) !== null) return null;
+  const parts = pageTexts(item).filter(
+    (x) => x !== "·" && x !== "Reply" && !pageHas(x, t.labels.unread),
+  );
+  const named = titled?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  if (named !== "" && parts[0] !== named) parts.unshift(named);
   const name = parts[0] ?? "";
   if (name === "") return null;
   const last = parts.length > 1 ? (parts.at(-1) ?? "") : "";
-  const timed = /^(now|today|yesterday|\d+\s?(s|m|min|h|hr|d|w|y)\b)/i.test(last);
+  const timed =
+    /^(now|today|yesterday|just now|\d+\s?(s|m|min|h|hr|d|w|y)\b|[A-Z][a-z]{2} \d{1,2}(, \d{4})?$|\d{1,2}:\d{2})/i.test(
+      last,
+    );
   return {
     id: pageIdOf(item, t, name),
     name,
@@ -163,9 +174,16 @@ export async function pageWaitState(
   t: Table,
   tries: number,
 ): Promise<PageState> {
+  let reclaimed = false;
   for (let i = 0; i < tries; i++) {
     const state = pageState(doc, t);
     if (state !== "unknown") return state;
+    // Snapchat runs in one tab at a time: take the session back to this tab, once, as the reader would.
+    if (!reclaimed && pageHas((doc.body?.textContent ?? "").slice(0, 500), t.labels.oneTab)) {
+      const overlay = doc.querySelector(t.oneTabOverlay) as HTMLElement | null;
+      overlay?.click();
+      reclaimed = overlay !== null;
+    }
     await new Promise((done) => win.setTimeout(done, 200));
   }
   return pageState(doc, t);
@@ -204,7 +222,8 @@ export async function pageOpen(
   if (found === undefined) return "not-found";
   const name = a.name === "" ? found[1].name : a.name;
   const wanted = name.trim().toLowerCase();
-  (found[0] as HTMLElement).click();
+  // The page listens on the entry's inner button; a click on the outer list item never reaches it.
+  ((found[0].querySelector(t.railButton) ?? found[0]) as HTMLElement).click();
   // The page re-renders after the click returns: look only after a tick, and only for the exact name,
   // so the header of a chat that was open before ("Ada's birthday", "Adam") is never taken for it.
   for (let i = 0; i < a.tries; i++) {
