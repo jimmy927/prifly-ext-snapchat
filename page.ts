@@ -21,6 +21,7 @@ import {
   pageHas,
   pageIdOf,
   pageIs,
+  pageIsOpen,
   pageIsSnap,
   pageKey,
   pageLeaf,
@@ -28,6 +29,7 @@ import {
   pageMessage,
   pageMessages,
   pageOpen,
+  pageOpenNow,
   pageRailItems,
   pageSleep,
   pageState,
@@ -43,6 +45,7 @@ import {
   pageBoxText,
   pageCaretAtEnd,
   pageComposer,
+  pageCountText,
   pageEmptied,
   pageFill,
   pageSend,
@@ -74,6 +77,8 @@ const STATE_HELPERS = [
 const OPEN_HELPERS = [
   ...STATE_HELPERS,
   pageTitle,
+  pageIsOpen,
+  pageOpenNow,
   pageOpen,
   pageIsSnap,
   pageMedia,
@@ -136,7 +141,9 @@ export function sendCode(id: string, name: string, text: string): string {
     pageFill,
     pageEmptied,
     pageSubmit,
+    pageCountText,
     pageSentShows,
+    pageSleep,
   ];
   const args = {
     version: PAGE_VERSION,
@@ -146,6 +153,9 @@ export function sendCode(id: string, name: string, text: string): string {
     stateTries: LIMITS.stateTries,
     openTries: LIMITS.openTries,
     submitTries: LIMITS.submitTries,
+    shownTries: LIMITS.shownTries,
+    typedMin: LIMITS.typedMin,
+    typedMax: LIMITS.typedMax,
   };
   return build("send", pageSend, helpers, args);
 }

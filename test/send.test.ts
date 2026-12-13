@@ -60,7 +60,7 @@ test("on a prifly with confirm-edit the card holds only the text, and the edited
   expect(run?.code).toContain('"text":"Be there at 6"');
   expect(run?.code).not.toContain("Be there at 5");
   expect(out).toBe(
-    `Sent to Weekend crew (conversation ${CREW}).\nThe reader edited the text before sending. What was sent:\nBe there at 6`,
+    `Sent to Weekend crew (conversation ${CREW}).\nThe reader edited the text before sending. What was submitted:\nBe there at 6`,
   );
 });
 
@@ -163,12 +163,16 @@ test("text left in the box that did not go out is said, and the minute stays use
   expect(h.snapchat.state.lastWriteAt).toBeGreaterThan(0);
 });
 
-test("sent but not yet seen in the chat is still sent, with a warning not to send twice", async () => {
+test("submitted but never seen in the chat is not confirmed, and never submitted twice", async () => {
   h = await start();
   h.helper.answer("send", { ...SENT, verified: false });
   const out = await h.api.callTool("snapchat_send", { id: ADA, text: "hi" });
-  expect(out).toContain("Sent to Ada Lovelace");
-  expect(out).toContain("did not show the sent message yet");
+  expect(out).toStartWith("Not confirmed: submitted to Ada Lovelace");
+  await h.wait(60_000);
+  await expect(h.api.callTool("snapchat_send", { id: ADA, text: "hi" })).rejects.toThrow(
+    "never sent again",
+  );
+  expect(h.helper.runs("send")).toHaveLength(1);
 });
 
 test("a lost answer is not known to have sent, and the same message is never sent again", async () => {

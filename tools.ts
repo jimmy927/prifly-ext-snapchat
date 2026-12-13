@@ -199,12 +199,17 @@ async function send(m: Snapchat, args: Record<string, unknown>): Promise<string>
   const asked = await askReader(m.api, chat, body);
   if ("refused" in asked) return asked.refused;
   const result = await m.send(chat, asked.text);
-  const lines = [`Sent to ${chat.name} (conversation ${chat.id}).`];
-  if (asked.text !== body) lines.push("The reader edited the text before sending. What was sent:");
+  const lines = [
+    result.verified
+      ? `Sent to ${chat.name} (conversation ${chat.id}).`
+      : `Not confirmed: submitted to ${chat.name} (conversation ${chat.id}), but the message never showed in the chat.`,
+  ];
+  if (asked.text !== body)
+    lines.push("The reader edited the text before sending. What was submitted:");
   lines.push(asked.text);
   if (!result.verified) {
     lines.push(
-      "Snapchat's page did not show the sent message yet; read the chat before sending it again.",
+      "Do not say it was sent. Read the chat to check, and never send it again unless the reader asks.",
     );
   }
   return lines.join("\n");

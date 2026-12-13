@@ -128,7 +128,12 @@ test("send: a conversation whose header does not name the recipient gets nothing
   const result = parseSend(await runCode(code, window));
   expect(result).toEqual({
     kind: "data",
-    value: { filled: false, sent: false, verified: false, reason: "timeout" },
+    value: {
+      filled: false,
+      sent: false,
+      verified: false,
+      reason: expect.stringMatching(/^timeout/),
+    },
   });
   expect((window.document.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe(
     "",
@@ -164,7 +169,7 @@ test("send: a rail entry named 'Ada' whose click changes nothing never types int
   const result = parseSend(await runCode(code, window));
   expect(result).toMatchObject({
     kind: "data",
-    value: { filled: false, sent: false, reason: "timeout" },
+    value: { filled: false, sent: false, reason: expect.stringMatching(/^timeout/) },
   });
   expect((window.document.querySelector("textarea") as unknown as HTMLTextAreaElement).value).toBe(
     "",
@@ -204,4 +209,108 @@ test("thread: text that merely starts with 'snap' stays text, a tile stays a sna
   expect(last?.text).toBe("snap me later");
   expect(last?.media).toEqual([]);
   expect(page.value.messages.filter((m) => m.media.some((x) => x.kind === "snap"))).toHaveLength(1);
+});
+
+test("live markup: an open chat is read without a click, day and texts right", async () => {
+  const window = pageEnv(html("live"));
+  let clicks = 0;
+  for (const el of window.document.querySelectorAll("nav [role=button]")) {
+    el.addEventListener("click", () => clicks++);
+  }
+  const code = threadCode({ id: ADA, name: "Ada Lovelace", skip: 0, max: 30 }, { min: 0, max: 0 });
+  const page = parseThread(await runCode(code, window));
+  if (page.kind !== "data") throw new Error(JSON.stringify(page));
+  expect(clicks).toBe(0);
+  expect(page.value.name).toBe("Ada Lovelace");
+  expect(page.value.messages.map((m) => [m.day, m.text])).toEqual([
+    ["December 13", "Not Supported on Web\nCheck from your phone to see what was sent!"],
+    ["December 13", "hello there"],
+  ]);
+});
+
+test("live markup: another chat of the same name is never typed into", async () => {
+  const window = pageEnv(html("live"));
+  const other = "99999999-aaaa-bbbb-cccc-000000000000";
+  const code = sendCode(other, "Ada Lovelace", "hello").replace(
+    /"openTries":\d+/g,
+    '"openTries":2',
+  );
+  const result = parseSend(await runCode(code, window));
+  expect(result).toMatchObject({
+    kind: "data",
+    value: { filled: false, reason: expect.stringMatching(/^timeout/) },
+  });
+  expect(window.document.querySelector("[contenteditable]")?.textContent).toBe("");
+});
+
+/** Enter in the live page's box empties it, and adds the message to the list when `shows`. */
+function wireLiveBox(window: ReturnType<typeof pageEnv>, shows: boolean): void {
+  const doc = window.document;
+  const box = doc.querySelector("[contenteditable]");
+  (doc as unknown as { execCommand: unknown }).execCommand = (_: string, _ui: boolean, t = "") => {
+    box?.append(t);
+    return true;
+  };
+  box?.addEventListener("keydown", () => {
+    const li = `<li><div><span>${box.textContent}</span></div><ul></ul></li>`;
+    if (shows) doc.querySelector('ul[id^="cv-"]')?.insertAdjacentHTML("beforeend", li);
+    box.textContent = "";
+  });
+}
+
+test("live markup: a send is verified only when one more message holds the text", async () => {
+  for (const shows of [true, false]) {
+    const window = pageEnv(html("live"));
+    wireLiveBox(window, shows);
+    // "hello there" is already in the chat once, which must not count as the sent one.
+    const code = sendCode(ADA, "Ada Lovelace", "hello there").replace(
+      /"shownTries":\d+/g,
+      '"shownTries":1',
+    );
+    const result = parseSend(await runCode(code, window));
+    expect(result).toMatchObject({ kind: "data", value: { sent: true, verified: shows } });
+  }
+});
+
+test("live markup: a run of one person's messages is one message each, with sender and time", async () => {
+  const window = pageEnv(html("live"));
+  const run = (name: string, at: string, first: string, second: string) =>
+    `<li><div><ul><li><header><div><div><span>${name}</span></div></div><span><div><time datetime="${at}"><span>4:05 PM</span></time></div></span></header><div><span>${first}</span></div><ul></ul></li><li><div><span>${second}</span></div><ul></ul></li></ul></div></li>`;
+  window.document
+    .querySelector('ul[id^="cv-"]')
+    ?.insertAdjacentHTML(
+      "beforeend",
+      run("Ada Lovelace", "2026-12-13T14:05:08Z", "one", "two") +
+        run("Me", "2026-12-13T14:06:00Z", "three", "four"),
+    );
+  const code = threadCode({ id: ADA, name: "Ada Lovelace", skip: 0, max: 4 }, { min: 0, max: 0 });
+  const page = parseThread(await runCode(code, window));
+  if (page.kind !== "data") throw new Error(JSON.stringify(page));
+  expect(page.value.messages.map((m) => [m.from, m.at, m.text])).toEqual([
+    ["Ada Lovelace", "2026-12-13T14:05:08Z", "one"],
+    ["Ada Lovelace", "", "two"],
+    ["You", "2026-12-13T14:06:00Z", "three"],
+    ["You", "", "four"],
+  ]);
+});
+
+test("live markup: Enter waits until the page has taken the text in", async () => {
+  const window = pageEnv(html("live"));
+  const doc = window.document;
+  const box = doc.querySelector("[contenteditable]");
+  let taken = "";
+  (doc as unknown as { execCommand: unknown }).execCommand = (_: string, _ui: boolean, t = "") => {
+    box?.append(t);
+    window.setTimeout(() => {
+      taken = t;
+    }, 50);
+    return true;
+  };
+  box?.addEventListener("keydown", () => {
+    const li = `<li><div><span>${taken}</span></div><ul></ul></li>`;
+    if (taken !== "") doc.querySelector('ul[id^="cv-"]')?.insertAdjacentHTML("beforeend", li);
+    box.textContent = "";
+  });
+  const result = parseSend(await runCode(sendCode(ADA, "Ada Lovelace", "new words"), window));
+  expect(result).toMatchObject({ kind: "data", value: { sent: true, verified: true } });
 });

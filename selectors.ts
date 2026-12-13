@@ -4,9 +4,9 @@
  * The table is sent into the tab as JSON beside the code, so a Snapchat change is a change to this
  * file and nothing else.
  *
- * Snapchat's class names are hashed, so none is used here. EVERY entry is UNVERIFIED: this plugin was
- * written without a signed-in web.snapchat.com to look at. docs/page-notes.md lists each assumption,
- * how to check it live and what to change when it is wrong.
+ * Snapchat's class names are hashed, so none is used here. Entries marked VERIFIED were seen on
+ * the live page on that date; the rest are guesses. docs/page-notes.md lists each assumption, how to
+ * check it live and what to change when it is wrong.
  */
 
 /**
@@ -48,9 +48,9 @@ export const SELECTORS = {
   loginPaths: ["/login", "/accounts/"],
   /** The region of the open conversation (header, messages, composer); the rail lies outside it. */
   // VERIFIED 2026-12-12: the app's root is `main#root`, which holds the rail too, so it is excluded.
-  // VERIFIED 2026-12-12: the open conversation (header, `ul#cv-<uuid>` of messages, composer) is
-  // `div#comma1`, a sibling of the rail.
-  pane: '#comma1, main:not(#root), [role="main"]:not(#root), [data-testid*="conversation-view"]',
+  // VERIFIED 2026-12-13: the open conversation is a sibling of the panel that holds the rail's `nav`.
+  // (`div#comma1`, the panel's last child, only holds a hidden ",".) With no chat open there is none.
+  pane: 'div:has(> nav) ~ div:has(ul[id^="cv-"]), main:not(#root), [role="main"]:not(#root), [data-testid*="conversation-view"]',
   /**
    * One conversation in the left rail, outside the pane. VERIFIED 2026-12-12: the rail is
    * `nav [role=list][aria-label="Friends Feed"]`, each entry a `[role=listitem]` holding a
@@ -73,20 +73,26 @@ export const SELECTORS = {
   /** The conversation's name in the header of the open pane. */
   // VERIFIED 2026-12-12: the header's name sits in a downshift toggle (`#downshift-N-toggle-button`).
   paneTitle: '[id$="-toggle-button"], h1, h2, [role="heading"], [data-testid*="title"]',
+  /** The open conversation's messages, whose id is `cv-` and the conversation's id (VERIFIED 2026-12-13). */
+  messageList: 'ul[id^="cv-"]',
   /** One message (a bubble) in the open conversation. */
   // VERIFIED 2026-12-12: each message is a direct `li` of `ul#cv-<uuid>` (a nested `ul` holds extras).
-  messageRow: 'ul[id^="cv-"] > li, [data-testid*="message"], [role="row"]',
+  // VERIFIED 2026-12-13: or, in a chat between people, an `li` of a run: `ul#cv-… > li > div > ul > li`.
+  // Written without the outer list, since a row is also looked at on its own (`pageLeaf`, the copy).
+  messageRow: 'ul[id^="cv-"] > li, li > div > ul > li, [data-testid*="message"], [role="row"]',
   /** The part of a message that holds the text. */
   messageText: '[dir="auto"], p, span',
   /** A sender's name above a run of messages, and a heading inside a row. */
-  sender: '[data-testid*="sender"], h3, h4',
+  // VERIFIED 2026-12-13: a run's first `li` holds a `header`: the name in a `div`, the time in a `span`.
+  sender: 'li > header > div,[data-testid*="sender"], h3, h4',
   /** A message's time. */
   time: 'time[datetime], [data-testid*="timestamp"], [data-testid*="time"]',
   /** A date separator between messages. */
-  // VERIFIED 2026-12-12: a day heading ("December 12") is a direct `span` of `ul#cv-<uuid>`.
-  dateBreak: 'ul[id^="cv-"] > span, [role="separator"], [data-testid*="date"]',
-  /** The scrolling element that holds the messages. */
-  scroller: '[role="log"], [role="grid"], [data-testid*="message-list"], [style*="overflow"]',
+  // VERIFIED 2026-12-13: a day heading ("December 13") is an `li` of the list holding only a `time`.
+  dateBreak: 'ul[id^="cv-"] > li > time, [role="separator"], [data-testid*="date"]',
+  /** The scrolling element of the pane that holds the messages (VERIFIED 2026-12-13: the list itself). */
+  scroller:
+    'ul[id^="cv-"], [role="log"], [role="grid"], [data-testid*="message-list"], [style*="overflow"]',
   /** The message composer: a contenteditable box, or a textarea. */
   composer: '[contenteditable="true"], textarea',
   /** Buttons of the pane, among which the send button. */
@@ -114,6 +120,11 @@ export const LIMITS = {
   maxScrolls: 25,
   /** Polls of 100 ms for the composer to empty after a send: 5 s. */
   submitTries: 50,
+  /** Polls of 250 ms for a sent message to show in the conversation: 10 s. */
+  shownTries: 40,
+  /** The pause between the text going into the box and Enter, in ms. */
+  typedMin: 700,
+  typedMax: 1500,
 };
 
 /** What is sent into the tab with every code string. */

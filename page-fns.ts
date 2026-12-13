@@ -211,7 +211,30 @@ export function pageTitle(doc: Document, t: Table): string {
   return pane?.querySelector(t.paneTitle)?.textContent?.trim() ?? "";
 }
 
-/** Opens a conversation by a click on its rail entry: "ok", "not-found" or "timeout". */
+/**
+ * Whether the open conversation is this one. The message list carries the conversation's id, which
+ * decides alone; only a page without it is judged by the exact name in the header.
+ */
+export function pageIsOpen(doc: Document, t: Table, id: string, name: string): boolean {
+  const list = doc.querySelector(t.pane)?.querySelector(t.messageList);
+  if (list) return list.id.toLowerCase() === `cv-${id}`.toLowerCase();
+  const wanted = name.trim().toLowerCase();
+  return wanted !== "" && pageTitle(doc, t).toLowerCase() === wanted;
+}
+
+/** What is open right now, for a timeout's explanation: the path, the list's id, the header. */
+export function pageOpenNow(doc: Document, t: Table): string {
+  const pane = doc.querySelector(t.pane);
+  const list = pane?.querySelector(t.messageList)?.id ?? "no list";
+  const path = doc.location?.pathname ?? "";
+  return `${path} ${pane ? list : "no pane"} "${pageTitle(doc, t).slice(0, 40)}"`;
+}
+
+/**
+ * Opens a conversation by a click on its rail entry: "ok", "not-found" or "timeout: " and what the
+ * page showed meanwhile. One whose message list is already there is not clicked: a click on the open
+ * chat's entry closes it.
+ */
 export async function pageOpen(
   doc: Document,
   win: Window,
@@ -221,16 +244,21 @@ export async function pageOpen(
   const found = pageRailItems(doc, t).find(([, chat]) => chat.id === a.id);
   if (found === undefined) return "not-found";
   const name = a.name === "" ? found[1].name : a.name;
-  const wanted = name.trim().toLowerCase();
+  const list = doc.querySelector(t.pane)?.querySelector(t.messageList);
+  if (list && pageIsOpen(doc, t, a.id, name)) return "ok";
+  const before = pageOpenNow(doc, t);
+  const trail = [`before ${before}`];
   // The page listens on the entry's inner button; a click on the outer list item never reaches it.
   ((found[0].querySelector(t.railButton) ?? found[0]) as HTMLElement).click();
-  // The page re-renders after the click returns: look only after a tick, and only for the exact name,
-  // so the header of a chat that was open before ("Ada's birthday", "Adam") is never taken for it.
+  // The page re-renders after the click returns: look only after a tick, and only for this exact
+  // conversation, so the header of a chat that was open before ("Ada's birthday", "Adam") is never taken for it.
   for (let i = 0; i < a.tries; i++) {
     await new Promise((done) => win.setTimeout(done, 200));
-    if (pageTitle(doc, t).trim().toLowerCase() === wanted) return "ok";
+    if (pageIsOpen(doc, t, a.id, name)) return "ok";
+    const now = pageOpenNow(doc, t);
+    if (trail.at(-1)?.endsWith(now) !== true && trail.length < 6) trail.push(`${i + 1} ${now}`);
   }
-  return "timeout";
+  return `timeout: ${trail.join("; ")}`;
 }
 
 /** The pictures and videos of a message row, without avatars and emoji. */
@@ -343,7 +371,7 @@ export async function pageGather(
   const seen = new Set(all.map(pageKey));
   let idle = 0;
   for (let i = 0; i < a.maxScrolls && all.length < a.want && idle < 2; i++) {
-    const box = doc.querySelector(t.scroller);
+    const box = doc.querySelector(t.pane)?.querySelector(t.scroller) ?? null;
     if (box === null) break;
     box.scrollTop = 0;
     await pageSleep(win, a.pauseMin, a.pauseMax);

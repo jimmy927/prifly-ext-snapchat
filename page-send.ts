@@ -4,7 +4,7 @@
  * `fn.toString()`), and every selector is UNVERIFIED (docs/page-notes.md).
  */
 
-import { pageIs, pageMessages, pageOpen, pageTitle, pageWaitState } from "./page-fns";
+import { pageIs, pageIsOpen, pageMessages, pageOpen, pageSleep, pageWaitState } from "./page-fns";
 import type { Table } from "./selectors";
 
 /** The conversation's message box: the one inside the pane. */
@@ -92,15 +92,28 @@ export async function pageSubmit(
   return await pageEmptied(win, box, tries);
 }
 
-/** Whether the newest message of the reader's own in the open conversation holds the text. */
-export function pageSentShows(doc: Document, t: Table, text: string): boolean {
+/** How many messages of the open conversation hold the text's start, whoever wrote them. */
+export function pageCountText(doc: Document, t: Table, text: string): number {
   const head = (text.split("\n")[0] ?? "").trim().slice(0, 40);
-  const mine = pageMessages(doc, t).filter((m) => m.mine);
-  return mine.at(-1)?.text.includes(head) === true;
+  return pageMessages(doc, t).filter((m) => m.text.includes(head)).length;
+}
+
+/** Whether one more message holds the text than `before` the send, polled every 250 ms. */
+export async function pageSentShows(
+  doc: Document,
+  win: Window,
+  t: Table,
+  a: { text: string; before: number; tries: number },
+): Promise<boolean> {
+  for (let i = 0; i < a.tries; i++) {
+    if (pageCountText(doc, t, a.text) > a.before) return true;
+    await new Promise((done) => win.setTimeout(done, 250));
+  }
+  return pageCountText(doc, t, a.text) > a.before;
 }
 
 /**
- * send: opens the conversation, checks the header names the recipient, puts the text in the empty
+ * send: opens the conversation, checks it is the one open, puts the text in the empty
  * box and submits it. `sent` is the box emptying; `verified` is the sent bubble showing in the
  * conversation. A box that already holds text (the reader's own unsent words) is left alone.
  */
@@ -115,6 +128,9 @@ export async function pageSend(
     stateTries: number;
     openTries: number;
     submitTries: number;
+    shownTries: number;
+    typedMin: number;
+    typedMax: number;
   },
 ) {
   const win = doc.defaultView;
@@ -131,16 +147,20 @@ export async function pageSend(
   if (state !== "signed-in") return fail(state, "no-chat-list");
   const opened = await pageOpen(doc, win, t, { id: a.id, name: a.name, tries: a.openTries });
   if (opened !== "ok") return fail(state, opened);
-  // Never type into another conversation: the header must be the recipient's name right now.
-  if (pageTitle(doc, t).trim().toLowerCase() !== a.name.trim().toLowerCase()) {
-    return fail(state, "wrong-chat");
-  }
+  // Never type into another conversation: the recipient's must be the open one right now.
+  if (!pageIsOpen(doc, t, a.id, a.name)) return fail(state, "wrong-chat");
   const box = pageComposer(doc, t);
   if (box === undefined) return fail(state, "no-composer");
   if (pageBoxText(box).trim() !== "") return fail(state, "box-not-empty");
+  const before = pageCountText(doc, t, a.text);
   if (!pageFill(doc, win, box, a.text)) return fail(state, "not-in-box");
-  const sent = await pageSubmit(doc, t, box, a.submitTries);
-  const verified = sent && pageSentShows(doc, t, a.text);
+  // The page takes the text in after the input event returns; Enter in the same tick sends nothing and
+  // empties the box. So pause as a person does, then look again before Enter.
+  await pageSleep(win, a.typedMin, a.typedMax);
+  const ready = pageIsOpen(doc, t, a.id, a.name) && pageBoxText(box).trim() !== "";
+  const sent = ready && (await pageSubmit(doc, t, box, a.submitTries));
+  const shown = { text: a.text, before, tries: a.shownTries };
+  const verified = sent && (await pageSentShows(doc, win, t, shown));
   return {
     version: a.version,
     state,

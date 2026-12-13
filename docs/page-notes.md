@@ -1,12 +1,34 @@
 # What the plugin assumes about web.snapchat.com
 
-Page code `2026-12-a` (`PAGE_VERSION` in `page.ts`). **Everything below is UNVERIFIED.** This plugin was
-written without a signed-in web.snapchat.com to look at: no login, no headless browser, no recorded page.
-Every selector, label and behaviour is a guess from how React single-page chat clients are usually built and
-from public knowledge of Snapchat's web client. The HTML in `test/fixtures/html/` and the answers in
-`test/fixtures.ts` are **invented to match these guesses**, so the unit tests pass whether or not the guesses
-are right. A live check with the Helper paired and the reader signed in is the first thing to do; it should
-change `selectors.ts`, `page-fns.ts` / `page-send.ts` and nothing else.
+Page code `2026-12-a` (`PAGE_VERSION` in `page.ts`). Checked live on 2026-12-12 and 2026-12-13; the next
+section is what was seen and wins over the sections below it, which are the assumptions the plugin was
+written from. Anything not in the next section is still **UNVERIFIED**. `test/fixtures/html/live.html` copies
+the real markup with invented names; the other fixtures are invented.
+
+## Seen live (2026-12-13)
+
+- **Address**: web.snapchat.com redirects to `https://www.snapchat.com/web/`; an open chat adds its id to the
+  path. Only one tab per account runs; a second shows "Too many tabs", and a click takes the session over.
+- **Chat list**: `nav [role=listitem]`, name in `#title-<uuid>`, state in `#status-<uuid>`. The inner
+  `[role=button]` takes the click. Reading the list and opening a closed chat both work.
+- **Open chat**: a sibling of the panel that holds the `nav`, not `#comma1` (that holds a hidden ","). Messages
+  are `ul#cv-<uuid> > li`, and that id is what says which chat is open. The list is its own scroller.
+- **Day heading**: an `li` holding only `time[datetime="December 13"]`.
+- **Sender**: in a chat between people, one person's messages in a row are one outer `li > div > ul`, each
+  message an `li` of it. The first holds `header > div` (the name) and `header time[datetime]` (an ISO time);
+  the rest have neither. The heading over the reader's own messages is "Me". System lines have no
+  heading: ("YOU ARE USING SNAPCHAT FOR WEB") read as the other side's.
+- **New group**: `button[title="New Chat"]`, then "Group", a click on a friend's row, the `Group Name` box and
+  the submit button "Group Chat". With only one friend picked no group is made: the page opens the existing
+  one-to-one chat instead. My AI cannot be a member ("hasn't added you as a friend").
+- **Sending**: the box is `[role=textbox][contenteditable]`; `execCommand("insertText")` and a scripted Enter
+  are accepted. Enter must come a moment after the text (`typedMin`, `typedMax`): in the same tick the page
+  empties the box, logs nothing and sends nothing (seen four times). With the pause the first try arrived and
+  was answered. An empty box is therefore no proof; one more message holding the text is (`pageSentShows`).
+  Multi-line text has not been tried.
+- **Hidden tab**: Chrome stretches timers to about 1 s each, and a screenshot needs the tab in front.
+- **`snapchat_new`**: ran once with nothing unread and said so; never seen with a new message.
+- **Not tried**: groups, pictures, snaps, a long chat's scroll back, signed out.
 
 ## Why the page, and not the web client's own requests
 

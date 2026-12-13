@@ -41,10 +41,18 @@ const REASONS: Record<string, string> = {
   "not-found":
     "That conversation is not in the chat list the page shows. Use an id from snapchat_chats, and read it again if the list changed.",
   timeout:
-    "The conversation did not open: the header never named it. The page's markup may not match this plugin's selectors (docs/page-notes.md).",
+    "The conversation did not open. The page's markup may not match this plugin's selectors (docs/page-notes.md).",
   "no-window": "The tab has no window.",
   "no-chat-list": "Snapchat's page showed neither a chat list nor a login.",
 };
+
+/** The words for a reason of the page's, with what it saw after a colon kept. */
+function reasonWords(reason: string): string | undefined {
+  const [key = "", ...seen] = reason.split(": ");
+  const words = REASONS[key] ?? WRITE_REASONS[key];
+  if (words === undefined || seen.length === 0) return words;
+  return `${words} Seen: ${seen.join(": ")}`;
+}
 
 export type ReadOptions = {
   /** Whether the 5 s gap since the last read is checked; later reads of one call leave it to the Helper's pace. */
@@ -124,7 +132,7 @@ export class Snapchat {
     }
     if (page.kind === "unknown" || page.kind === "failed") {
       const reason = page.kind === "unknown" ? "no-chat-list" : page.reason;
-      throw new Error(REASONS[reason] ?? `Snapchat's page said: ${reason}.`);
+      throw new Error(reasonWords(reason) ?? `Snapchat's page said: ${reason}.`);
     }
     this.access = "signed-in";
     this.refreshStatus();
@@ -207,7 +215,7 @@ export class Snapchat {
       throw new Error(SIGNED_OUT);
     }
     if (page.kind !== "data") return await this.lost(null, key);
-    return await this.settle(page.value, chat);
+    return await this.settle(page.value, chat, key);
   }
 
   /** The Helper failed: a failure that never reached the page sent nothing, any other may have. */
@@ -228,16 +236,20 @@ export class Snapchat {
     await this.save();
   }
 
-  private async settle(result: SendResult, chat: ChatRow): Promise<SendResult> {
+  private async settle(result: SendResult, chat: ChatRow, key: string): Promise<SendResult> {
     this.access = "signed-in";
-    if (result.sent) return result;
+    if (result.sent) {
+      // It may have gone out all the same: the same words are not submitted twice.
+      if (!result.verified) this.maybeSent.add(key);
+      return result;
+    }
     if (result.filled) {
       throw new Error(
         `Not sent: the text is in ${chat.name}'s message box but did not go out. The reader can press Enter in the Snapchat tab, or clear the box.`,
       );
     }
     await this.unspend();
-    const why = REASONS[result.reason] ?? WRITE_REASONS[result.reason] ?? result.reason;
+    const why = reasonWords(result.reason) ?? result.reason;
     throw new Error(`Not sent: ${why || "the message box was not found"}`);
   }
 }
