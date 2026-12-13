@@ -49,9 +49,10 @@ test("the prompt carries the session rules", () => {
   }
 });
 
-test("the four tools are registered, and no source calls api.show or api.flag", async () => {
+test("the tools are registered, and no source calls api.show or api.flag", async () => {
   h = await start();
   expect(h.api.tools().map((t) => t.name)).toEqual([
+    "snapchat_debug",
     "snapchat_chats",
     "snapchat_thread",
     "snapchat_new",

@@ -57,7 +57,7 @@ export class Snapchat {
   readonly state: State;
   access: Access = "unknown";
   readonly pacer = new Pacer();
-  private readonly helper: Helper;
+  readonly helper: Helper;
   private readonly clock: Clock;
   private readonly maybeSent = new Set<string>();
 

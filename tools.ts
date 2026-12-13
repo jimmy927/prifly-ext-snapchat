@@ -6,6 +6,7 @@
 
 import { join } from "node:path";
 import type { ConfirmSpec, ExtensionApi, ExtensionTool } from "@prifly/extension-api";
+import { debugReport } from "./debug";
 import { chatsMarkdown, messageBlock, safeName, savePictures, threadMarkdown } from "./format";
 import type { ChatRow } from "./results";
 import { pickNew, worthOpening } from "./seen";
@@ -216,6 +217,28 @@ export function snapchatTools(m: () => Snapchat | null): ExtensionTool[] {
     return found;
   };
   return [
+    {
+      name: "snapchat_debug",
+      description:
+        "Diagnostics for fixing this plugin against the live page: the Helper's web.snapchat.com tab as it is (address, title, how many elements each selector matches, an outline of the DOM, the start of the visible text) and a screenshot saved to the session's scratchpad, its path in the answer. Read-only: clicks and types nothing. For debugging the plugin, not for reading chats.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          maxLines: {
+            type: "integer",
+            minimum: 20,
+            maximum: 1500,
+            description: "At most this many lines of DOM outline; default 400.",
+          },
+        },
+        additionalProperties: false,
+      },
+      call: (args, ctx) => {
+        const s = need();
+        const maxLines = whole(args, "maxLines", { min: 20, max: 1500, fallback: 400 });
+        return debugReport(s.helper, () => ctx.scratchpad, maxLines, Date.now());
+      },
+    },
     {
       name: "snapchat_chats",
       description:

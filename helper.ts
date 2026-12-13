@@ -64,6 +64,8 @@ export type Helper = Calls & {
   browser(): string;
   /** One handler; a second call replaces it. */
   onStatus(handler: () => void): void;
+  /** A PNG of the tab without bringing it to the front: `{pngBase64, width, height}`. */
+  screenshot(): Promise<Outcome>;
   /** Runs `body` with nothing else of this plugin touching the tab until it ends. */
   sequence<T>(body: (calls: Calls) => Promise<T>): Promise<T>;
 };
@@ -139,6 +141,21 @@ class Link implements Helper {
 
   run(code: string, options: RunOptions): Promise<Outcome> {
     return this.sequence((calls) => calls.run(code, options));
+  }
+
+  screenshot(): Promise<Outcome> {
+    return this.sequence(async () => {
+      if (this.helper === undefined) return NONE;
+      try {
+        const shot = await this.helper.screenshot(this.tabId ?? BASE_URL, {
+          site: SITE,
+          activate: false,
+        });
+        return isUnknown(shot) ? LOST : { ok: true, value: shot };
+      } catch (caught) {
+        return failure(caught);
+      }
+    });
   }
 
   private async tab(options: { active?: boolean } = {}): Promise<Outcome> {
